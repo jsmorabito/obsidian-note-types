@@ -15,12 +15,18 @@ interface StackDecorations { stacks: DecorationSet; items: DecorationSet }
 const stackMark = Decoration.mark({ class: 'ffc-link-stack' });
 const gapMark = Decoration.mark({ class: 'ffc-link-stack-gap' });
 
+/** Open, on the way closed, or neither. */
+type Motion = 'is-open' | 'is-closing' | false;
+
+/** How long a stack takes to close; matches ffc-stack-close in styles.css. */
+const CLOSE_MS = 100;
+
 /**
  * A link's place in its stack is carried on the link itself, not left to CSS
  * sibling selectors: Obsidian may wrap each link in elements of its own.
  */
-const itemMark = (stack: number, index: number, size: number, open: boolean, color?: string): Decoration => Decoration.mark({
-  class: ['ffc-link-stack-item', index === 0 && 'is-first', index === size - 1 && 'is-last', open && 'is-open']
+const itemMark = (stack: number, index: number, size: number, motion: Motion, color?: string): Decoration => Decoration.mark({
+  class: ['ffc-link-stack-item', index === 0 && 'is-first', index === size - 1 && 'is-last', motion]
     .filter(Boolean).join(' '),
   // The first link lies on top, each later one under it.
   attributes: {
@@ -32,6 +38,9 @@ const itemMark = (stack: number, index: number, size: number, open: boolean, col
 
 /** Which stack is open, by its start position; null closes. */
 const setOpenStack = StateEffect.define<number | null>();
+
+/** The closing animation has finished. */
+const stackClosed = StateEffect.define<null>();
 
 /**
  * Stacks neighbouring styled note links in Live Preview; CSS fans them out on
@@ -58,7 +67,7 @@ export function buildNoteLinkStackPlugin(plugin: FilteredFileCommandsPlugin): Ex
     });
   };
 
-  const build = (view: EditorView, openAt: number | null): StackDecorations => {
+  const build = (view: EditorView, openAt: number | null, closingAt: number | null): StackDecorations => {
     const none = { stacks: Decoration.none, items: Decoration.none };
     if (!plugin.settings.stackNoteLinks || !view.state.field(editorLivePreviewField, false)) return none;
     if (plugin.styledNoteBasenames.size === 0) return none;
@@ -82,7 +91,7 @@ export function buildNoteLinkStackPlugin(plugin: FilteredFileCommandsPlugin): Ex
           if (inCode(from)) continue;
           stacks.push(stackMark.range(from, to));
           run.forEach((link, i) => {
-            const mark = itemMark(from, i, run.length, from === openAt, plugin.noteLinkStyle(link.target, sourcePath).color);
+            const mark = itemMark(from, i, run.length, from === openAt ? 'is-open' : from === closingAt && 'is-closing', plugin.noteLinkStyle(link.target, sourcePath).color);
             items.push(mark.range(line.from + link.from, line.from + link.to));
             const next = run[i + 1];
             if (next && next.from > link.to) items.push(gapMark.range(line.from + link.to, line.from + next.from));
@@ -97,6 +106,8 @@ export function buildNoteLinkStackPlugin(plugin: FilteredFileCommandsPlugin): Ex
     class {
       value: StackDecorations;
       private openAt: number | null = null;
+      private closingAt: number | null = null;
+      private closeTimer = 0;
       private stopTracking: (() => void) | null = null;
       private stopDrag: (() => void) | null = null;
       private touch: { x: number; y: number } | null = null;
@@ -104,7 +115,7 @@ export function buildNoteLinkStackPlugin(plugin: FilteredFileCommandsPlugin): Ex
       private readonly win: Window;
 
       constructor(private view: EditorView) {
-        this.value = build(view, null);
+        this.value = build(view, null, null);
         // On the window, in the capture phase: ahead of Obsidian's own tap handling.
         this.win = view.dom.ownerDocument.defaultView ?? window;
         this.win.addEventListener('mousedown', this.mouseDown, true);
@@ -142,6 +153,17 @@ export function buildNoteLinkStackPlugin(plugin: FilteredFileCommandsPlugin): Ex
         this.open(Number(item.dataset.ffcStack));
       };
 
+      /** Whichever stack stops being open animates closed, then drops the class. */
+      private setOpen(next: number | null): void {
+        if (this.openAt !== null && this.openAt !== next) {
+          this.closingAt = this.openAt;
+          this.win.clearTimeout(this.closeTimer);
+          this.closeTimer = this.win.setTimeout(() => this.view.dispatch({ effects: stackClosed.of(null) }), CLOSE_MS);
+        }
+        if (this.closingAt === next) this.closingAt = null;
+        this.openAt = next;
+      }
+
       /** A plain press on a card may become a drag; a click still reaches Obsidian and opens the link. */
       press(event: MouseEvent, item: HTMLElement): boolean {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
@@ -163,14 +185,16 @@ export function buildNoteLinkStackPlugin(plugin: FilteredFileCommandsPlugin): Ex
       update(update: ViewUpdate): void {
         let forced = false;
         if (this.openAt !== null) this.openAt = update.changes.mapPos(this.openAt);
+        if (this.closingAt !== null) this.closingAt = update.changes.mapPos(this.closingAt);
         for (const effect of update.transactions.flatMap((tr) => tr.effects)) {
           if (effect.is(refreshNoteLinkStylesEffect)) forced = true;
-          if (effect.is(setOpenStack)) { this.openAt = effect.value; forced = true; }
+          if (effect.is(setOpenStack)) { this.setOpen(effect.value); forced = true; }
+          if (effect.is(stackClosed)) { this.closingAt = null; forced = true; }
         }
         const modeChanged = update.startState.field(editorLivePreviewField, false)
           !== update.state.field(editorLivePreviewField, false);
         if (forced || modeChanged || update.docChanged || update.viewportChanged || update.selectionSet) {
-          this.value = build(update.view, this.openAt);
+          this.value = build(update.view, this.openAt, this.closingAt);
         }
       }
 
@@ -215,6 +239,7 @@ export function buildNoteLinkStackPlugin(plugin: FilteredFileCommandsPlugin): Ex
       destroy(): void {
         this.stopDrag?.();
         this.stopTracking?.();
+        this.win.clearTimeout(this.closeTimer);
         this.win.removeEventListener('mousedown', this.mouseDown, true);
         this.win.removeEventListener('touchstart', this.touchStart, true);
         this.win.removeEventListener('touchend', this.touchEnd, true);

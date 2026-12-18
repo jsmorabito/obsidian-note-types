@@ -4135,8 +4135,9 @@ function startStackDrag({ root, stack, index, start, onDrop, onEnd }) {
 // src/views/note-link-stack-plugin.ts
 var stackMark = import_view3.Decoration.mark({ class: "ffc-link-stack" });
 var gapMark = import_view3.Decoration.mark({ class: "ffc-link-stack-gap" });
-var itemMark = (stack, index, size, open, color) => import_view3.Decoration.mark({
-  class: ["ffc-link-stack-item", index === 0 && "is-first", index === size - 1 && "is-last", open && "is-open"].filter(Boolean).join(" "),
+var CLOSE_MS = 100;
+var itemMark = (stack, index, size, motion, color) => import_view3.Decoration.mark({
+  class: ["ffc-link-stack-item", index === 0 && "is-first", index === size - 1 && "is-last", motion].filter(Boolean).join(" "),
   // The first link lies on top, each later one under it.
   attributes: {
     "data-ffc-stack": String(stack),
@@ -4145,6 +4146,7 @@ var itemMark = (stack, index, size, open, color) => import_view3.Decoration.mark
   }
 });
 var setOpenStack = import_state2.StateEffect.define();
+var stackClosed = import_state2.StateEffect.define();
 function buildNoteLinkStackPlugin(plugin) {
   const sourcePathOf2 = (view) => {
     var _a, _b, _c;
@@ -4166,7 +4168,7 @@ function buildNoteLinkStackPlugin(plugin) {
       userEvent: "move.drop"
     });
   };
-  const build = (view, openAt) => {
+  const build = (view, openAt, closingAt) => {
     const none = { stacks: import_view3.Decoration.none, items: import_view3.Decoration.none };
     if (!plugin.settings.stackNoteLinks || !view.state.field(import_obsidian31.editorLivePreviewField, false))
       return none;
@@ -4192,7 +4194,7 @@ function buildNoteLinkStackPlugin(plugin) {
             continue;
           stacks.push(stackMark.range(from, to));
           run.forEach((link, i) => {
-            const mark = itemMark(from, i, run.length, from === openAt, plugin.noteLinkStyle(link.target, sourcePath).color);
+            const mark = itemMark(from, i, run.length, from === openAt ? "is-open" : from === closingAt && "is-closing", plugin.noteLinkStyle(link.target, sourcePath).color);
             items.push(mark.range(line.from + link.from, line.from + link.to));
             const next = run[i + 1];
             if (next && next.from > link.to)
@@ -4208,6 +4210,8 @@ function buildNoteLinkStackPlugin(plugin) {
       constructor(view) {
         this.view = view;
         this.openAt = null;
+        this.closingAt = null;
+        this.closeTimer = 0;
         this.stopTracking = null;
         this.stopDrag = null;
         this.touch = null;
@@ -4245,11 +4249,22 @@ function buildNoteLinkStackPlugin(plugin) {
           this.open(Number(item.dataset.ffcStack));
         };
         var _a;
-        this.value = build(view, null);
+        this.value = build(view, null, null);
         this.win = (_a = view.dom.ownerDocument.defaultView) != null ? _a : window;
         this.win.addEventListener("mousedown", this.mouseDown, true);
         this.win.addEventListener("touchstart", this.touchStart, { capture: true, passive: true });
         this.win.addEventListener("touchend", this.touchEnd, { capture: true, passive: false });
+      }
+      /** Whichever stack stops being open animates closed, then drops the class. */
+      setOpen(next) {
+        if (this.openAt !== null && this.openAt !== next) {
+          this.closingAt = this.openAt;
+          this.win.clearTimeout(this.closeTimer);
+          this.closeTimer = this.win.setTimeout(() => this.view.dispatch({ effects: stackClosed.of(null) }), CLOSE_MS);
+        }
+        if (this.closingAt === next)
+          this.closingAt = null;
+        this.openAt = next;
       }
       /** A plain press on a card may become a drag; a click still reaches Obsidian and opens the link. */
       press(event, item) {
@@ -4277,17 +4292,23 @@ function buildNoteLinkStackPlugin(plugin) {
         let forced = false;
         if (this.openAt !== null)
           this.openAt = update.changes.mapPos(this.openAt);
+        if (this.closingAt !== null)
+          this.closingAt = update.changes.mapPos(this.closingAt);
         for (const effect of update.transactions.flatMap((tr) => tr.effects)) {
           if (effect.is(refreshNoteLinkStylesEffect))
             forced = true;
           if (effect.is(setOpenStack)) {
-            this.openAt = effect.value;
+            this.setOpen(effect.value);
+            forced = true;
+          }
+          if (effect.is(stackClosed)) {
+            this.closingAt = null;
             forced = true;
           }
         }
         const modeChanged = update.startState.field(import_obsidian31.editorLivePreviewField, false) !== update.state.field(import_obsidian31.editorLivePreviewField, false);
         if (forced || modeChanged || update.docChanged || update.viewportChanged || update.selectionSet) {
-          this.value = build(update.view, this.openAt);
+          this.value = build(update.view, this.openAt, this.closingAt);
         }
       }
       /**
@@ -4330,6 +4351,7 @@ function buildNoteLinkStackPlugin(plugin) {
         var _a, _b;
         (_a = this.stopDrag) == null ? void 0 : _a.call(this);
         (_b = this.stopTracking) == null ? void 0 : _b.call(this);
+        this.win.clearTimeout(this.closeTimer);
         this.win.removeEventListener("mousedown", this.mouseDown, true);
         this.win.removeEventListener("touchstart", this.touchStart, true);
         this.win.removeEventListener("touchend", this.touchEnd, true);

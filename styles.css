@@ -1047,7 +1047,7 @@ body.ffc-stack-dragging * {
   unicode-bidi: isolate;
 }
 
-.cm-editor .ffc-link-stack-item:not(.is-first):not(.is-open) .ffc-note-link::before {
+.cm-editor .ffc-link-stack-item:not(.is-first):not(.is-open):not(.is-closing) .ffc-note-link::before {
   display: none;
 }
 
@@ -1059,14 +1059,43 @@ body.ffc-stack-dragging * {
 .cm-editor .ffc-link-stack-item.is-open:not(.is-first) {
   max-width: min(30em, 100%);
   margin-left: 0.25em;
-  animation: ffc-stack-open 250ms ease;
+  /* Lets the animation run to the card's own width. Running to max-width
+     instead reaches that width early and leaves only the margin moving. */
+  interpolate-size: allow-keywords;
+  animation: ffc-stack-open 200ms linear;
 }
 
 @keyframes ffc-stack-open {
-  from {
+  /* One line for the whole animation: with only a `from` value, wrapping would
+     switch on halfway, while the card is still too narrow for its title. */
+  from,
+  99.9% {
     white-space: nowrap;
-    max-width: 2em;
+  }
+
+  from {
+    width: 2em;
     margin-left: -0.5em;
+  }
+}
+
+/* Closing runs from the card's own width back to the sliver. max-width stays
+   out of the way for the whole run, so that width alone sets the pace. */
+.cm-editor .ffc-link-stack-item.is-closing:not(.is-first) {
+  interpolate-size: allow-keywords;
+  animation: ffc-stack-close 100ms linear;
+}
+
+@keyframes ffc-stack-close {
+  from {
+    width: max-content;
+    max-width: 100%;
+    margin-left: 0.25em;
+  }
+
+  to {
+    width: 2em;
+    max-width: 100%;
   }
 }
 
@@ -1076,7 +1105,8 @@ body.ffc-stack-dragging * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cm-editor .ffc-link-stack-item.is-open {
+  .cm-editor .ffc-link-stack-item.is-open,
+  .cm-editor .ffc-link-stack-item.is-closing {
     animation: none !important;
   }
 }
@@ -1086,7 +1116,8 @@ body.ffc-stack-dragging * {
   white-space: nowrap;
 }
 
-.cm-editor .ffc-link-stack:has(.is-open) {
+.cm-editor .ffc-link-stack:has(.is-open),
+.cm-editor .ffc-link-stack:has(.is-closing) {
   white-space: normal;
 }
 
