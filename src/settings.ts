@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   templatesFolder: '',
   triggerKey: '',
   fetchUrlTitles: false,
+  stackNoteLinks: false,
   ffwSections: [],
   ffwDisplayNameKey: '',
 };
@@ -69,6 +70,19 @@ export class MyPluginSettingTab extends PluginSettingTab {
         name: 'Fetch page title from URL',
         desc: 'When creating a note from a highlighted URL, fetch the linked page and use its title (makes a network request to that site).',
         control: { type: 'toggle', key: 'fetchUrlTitles' },
+      },
+      {
+        name: 'Stack adjacent note links',
+        desc: 'In Live Preview, overlap note links that sit next to each other on a line and fan them out on hover, where you can drag them into a new order. Applies to types with Style note links on.',
+        render: (setting) => {
+          setting.addToggle((toggle) => toggle
+            .setValue(s.stackNoteLinks)
+            .onChange(async (value) => {
+              s.stackNoteLinks = value;
+              await this.plugin.saveSettings();
+              this.plugin.refreshNoteLinkStyles();
+            }));
+        },
       },
       {
         name: 'Filtered file commands',

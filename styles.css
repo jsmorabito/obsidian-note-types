@@ -950,3 +950,148 @@
 .ffc-inline-popup-empty {
   color: var(--text-muted);
 }
+
+/* Stacked note links (note-link-stack-plugin.ts). The first link lies on top
+   and stays whole; each later one is tucked under it, showing only the end of
+   its title. Hovering the stack opens
+   every item. The plugin adds .is-open; an animation, not a transition,
+   because CodeMirror may rebuild the elements when the class changes. */
+.cm-editor .ffc-link-stack-item {
+  display: inline-block;
+  position: relative;
+  white-space: nowrap;
+  /* Same height and baseline as a link outside a stack: the font's own line
+     height plus the pill's 1px padding. `clip` rather than `hidden`, which
+     would move the baseline to the bottom edge. */
+  line-height: normal;
+  padding: 1px 0;
+  vertical-align: baseline;
+  overflow: clip;
+  max-width: min(30em, 100%);
+  border-radius: var(--radius-s, 4px);
+  /* The card itself is the pill: its tint over an opaque base, so no rim of
+     base colour shows around it and nothing underneath shows through. */
+  --ffc-stack-tint: var(--tag-background);
+  background:
+    linear-gradient(var(--ffc-stack-tint), var(--ffc-stack-tint)),
+    var(--background-primary);
+  /* Right edge only (the negative spread hides it elsewhere), where this card
+     lies over the next one. */
+  box-shadow: 4px 0 4px -3px rgba(0, 0, 0, 0.3);
+}
+
+/* A long title leaves room on the line for the cards under it. */
+.cm-editor .ffc-link-stack-item.is-first {
+  max-width: min(30em, calc(100% - var(--ffc-stack-rest) * 1.6em));
+  text-overflow: ellipsis;
+  /* The ellipsis takes the card's colour, not the pill's inside it. */
+  color: var(--ffc-note-link-color, var(--tag-color));
+}
+
+/* Open cards show their whole title, wrapping inside the card if need be. */
+.cm-editor .ffc-link-stack-item.is-open {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cm-editor .ffc-link-stack-item.is-first.is-open {
+  max-width: min(30em, 100%);
+}
+
+body.ffc-stack-dragging,
+body.ffc-stack-dragging * {
+  cursor: grabbing !important;
+}
+
+.ffc-stack-drop-marker {
+  position: fixed;
+  width: 2px;
+  background: var(--interactive-accent);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: var(--layer-popover, 30);
+}
+
+/* Nothing lies under the last card. */
+.cm-editor .ffc-link-stack-item.is-last {
+  box-shadow: none;
+}
+
+.cm-editor .ffc-link-stack-item[style*="--ffc-note-link-color"] {
+  --ffc-stack-tint: color-mix(in srgb, var(--ffc-note-link-color) 15%, transparent);
+}
+
+.cm-editor .ffc-link-stack-item:hover {
+  --ffc-stack-tint: var(--tag-background-hover, var(--interactive-hover));
+}
+
+.cm-editor .ffc-link-stack-item[style*="--ffc-note-link-color"]:hover {
+  --ffc-stack-tint: color-mix(in srgb, var(--ffc-note-link-color) 28%, transparent);
+}
+
+.cm-editor .ffc-link-stack-item .ffc-note-link {
+  background: transparent !important;
+}
+
+/* Right-to-left on the card lets its clipped content overflow to the left, so
+   the end of the title is what peeks out. It stays an inline-block like the
+   first card, so all cards are the same height. */
+.cm-editor .ffc-link-stack-item:not(.is-first) {
+  direction: rtl;
+  max-width: 2em;
+  margin-left: -0.5em;
+}
+
+.cm-editor .ffc-link-stack-item:not(.is-first) > * {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.cm-editor .ffc-link-stack-item:not(.is-first):not(.is-open) .ffc-note-link::before {
+  display: none;
+}
+
+/* Fanned out, the links lie side by side and cast no shadow. */
+.cm-editor .ffc-link-stack-item.is-open {
+  box-shadow: none;
+}
+
+.cm-editor .ffc-link-stack-item.is-open:not(.is-first) {
+  max-width: min(30em, 100%);
+  margin-left: 0.25em;
+  animation: ffc-stack-open 250ms ease;
+}
+
+@keyframes ffc-stack-open {
+  from {
+    white-space: nowrap;
+    max-width: 2em;
+    margin-left: -0.5em;
+  }
+}
+
+/* The spaces or commas typed between stacked links take no room. */
+.cm-editor .ffc-link-stack-gap {
+  font-size: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-editor .ffc-link-stack-item.is-open {
+    animation: none !important;
+  }
+}
+
+/* A closed stack stays on one line. */
+.cm-editor .ffc-link-stack {
+  white-space: nowrap;
+}
+
+.cm-editor .ffc-link-stack:has(.is-open) {
+  white-space: normal;
+}
+
+/* Without this a long stacked title widens the editor instead of being cut to
+   the line, since a percentage width does not limit its minimum size. */
+.cm-editor .cm-content:has(.ffc-link-stack) {
+  min-width: 0;
+}

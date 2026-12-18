@@ -5,6 +5,17 @@ All notable changes to this plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.19.0]
+
+### Added
+
+- **Stack adjacent note links** (setting, off by default). In Live Preview, styled note
+  links next to each other on a line overlap into a stack: the first shows in full and the
+  others peek out behind it. Hovering fans them out, and on touch screens the first tap
+  does the same.
+- **Drag to reorder.** Drag a link in an open stack onto another to change their order in
+  the note (mouse or trackpad). Stacked links can no longer be dragged to another pane.
+
 ## [1.18.1]
 
 ### Changed

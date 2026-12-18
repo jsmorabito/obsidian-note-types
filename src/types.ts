@@ -164,6 +164,7 @@ export interface PluginSettings {
   templatesFolder: string;
   triggerKey: string;
   fetchUrlTitles: boolean;
+  stackNoteLinks: boolean;
   ffwSections: FfwSection[];
   ffwDisplayNameKey: string;
 }

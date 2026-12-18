@@ -24,6 +24,7 @@ import { communityPluginSettings, corePlugins, hotkeyManager, submenuOf } from '
 import { FilteredFilesWidgetView } from './views/filtered-files-widget.ts';
 import { buildNoteLinkViewPlugin, refreshNoteLinkStylesEffect } from './views/note-link-view-plugin.ts';
 import { buildNoteTagViewPlugin } from './views/note-tag-view-plugin.ts';
+import { buildNoteLinkStackPlugin } from './views/note-link-stack-plugin.ts';
 import { buildInlineTypedNote, startInlineTypedNote } from './views/inline-typed-note.ts';
 import type { TriggerProvider } from './trigger-registry.ts';
 
@@ -137,6 +138,7 @@ export class FilteredFileCommandsPlugin extends Plugin {
     this.registerEditorExtension(buildNoteLinkViewPlugin(this));
     this.registerEditorExtension(buildInlineTypedNote(this));
     this.registerEditorExtension(buildNoteTagViewPlugin(this));
+    this.registerEditorExtension(buildNoteLinkStackPlugin(this));
 
     this.registerEvent(
       this.app.metadataCache.on('resolved', () => {

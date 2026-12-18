@@ -24,7 +24,7 @@ __export(main_exports, {
   default: () => main_default
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian32 = require("obsidian");
+var import_obsidian33 = require("obsidian");
 
 // src/settings.ts
 var import_obsidian18 = require("obsidian");
@@ -1843,6 +1843,7 @@ var DEFAULT_SETTINGS = {
   templatesFolder: "",
   triggerKey: "",
   fetchUrlTitles: false,
+  stackNoteLinks: false,
   ffwSections: [],
   ffwDisplayNameKey: ""
 };
@@ -1882,6 +1883,17 @@ var MyPluginSettingTab = class extends import_obsidian18.PluginSettingTab {
         name: "Fetch page title from URL",
         desc: "When creating a note from a highlighted URL, fetch the linked page and use its title (makes a network request to that site).",
         control: { type: "toggle", key: "fetchUrlTitles" }
+      },
+      {
+        name: "Stack adjacent note links",
+        desc: "In Live Preview, overlap note links that sit next to each other on a line and fan them out on hover, where you can drag them into a new order. Applies to types with Style note links on.",
+        render: (setting) => {
+          setting.addToggle((toggle) => toggle.setValue(s.stackNoteLinks).onChange(async (value) => {
+            s.stackNoteLinks = value;
+            await this.plugin.saveSettings();
+            this.plugin.refreshNoteLinkStyles();
+          }));
+        }
       },
       {
         name: "Filtered file commands",
@@ -3999,18 +4011,368 @@ var FilteredFilesWidgetView = class extends import_obsidian30.ItemView {
   }
 };
 
-// src/views/inline-typed-note.ts
+// src/views/note-link-stack-plugin.ts
 var import_view3 = require("@codemirror/view");
-var import_state3 = require("@codemirror/state");
+var import_language2 = require("@codemirror/language");
+var import_state2 = require("@codemirror/state");
 var import_obsidian31 = require("obsidian");
 
+// src/utils/link-runs.ts
+var GAP = /^[ \t]*,?[ \t]*$/;
+function findLinkRuns(text, isTyped) {
+  const re = /(!?)\[\[([^\]|#\n]+)(?:[|#][^\]\n]*)?\]\]/g;
+  const runs = [];
+  let run = [];
+  const flush = () => {
+    if (run.length > 1)
+      runs.push(run);
+    run = [];
+  };
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const target = m[2].trim();
+    if (m[1] || !isTyped(target)) {
+      flush();
+      continue;
+    }
+    const prev = run[run.length - 1];
+    if (prev && !GAP.test(text.slice(prev.to, m.index)))
+      flush();
+    run.push({ from: m.index, to: m.index + m[0].length, target });
+  }
+  flush();
+  return runs;
+}
+function reorderRun(text, run, from, to) {
+  const links = run.map((l) => text.slice(l.from, l.to));
+  links.splice(to, 0, ...links.splice(from, 1));
+  return links.map((link, i) => {
+    const next = run[i + 1];
+    return next ? link + text.slice(run[i].to, next.from) : link;
+  }).join("");
+}
+
+// src/views/stack-drag.ts
+var DRAG_THRESHOLD = 5;
+function startStackDrag({ root, stack, index, start, onDrop, onEnd }) {
+  var _a;
+  const doc = root.ownerDocument;
+  const win = (_a = doc.defaultView) != null ? _a : window;
+  let dragging = false;
+  let target = null;
+  let marker = null;
+  const cardAt = (x, y) => {
+    var _a2, _b;
+    const card = (_b = (_a2 = doc.elementFromPoint(x, y)) == null ? void 0 : _a2.closest(".ffc-link-stack-item")) != null ? _b : null;
+    return card && root.contains(card) && card.dataset.ffcStack === String(stack) ? card : null;
+  };
+  const move = (event) => {
+    if (!dragging) {
+      if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < DRAG_THRESHOLD)
+        return;
+      dragging = true;
+      doc.body.classList.add("ffc-stack-dragging");
+      marker = doc.body.createDiv({ cls: "ffc-stack-drop-marker" });
+    }
+    const card = cardAt(event.clientX, event.clientY);
+    const over = card ? Number(card.dataset.ffcIndex) : null;
+    target = over === index ? null : over;
+    if (!marker)
+      return;
+    if (!card || target === null) {
+      marker.hide();
+      return;
+    }
+    const rect = card.getBoundingClientRect();
+    marker.setCssStyles({
+      left: `${(target < index ? rect.left : rect.right) - 1}px`,
+      top: `${rect.top}px`,
+      height: `${rect.height}px`
+    });
+    marker.show();
+  };
+  const stop = () => {
+    doc.removeEventListener("mousemove", move);
+    doc.removeEventListener("mouseup", up);
+    doc.removeEventListener("keydown", key, true);
+    win.removeEventListener("blur", stop);
+    doc.body.classList.remove("ffc-stack-dragging");
+    marker == null ? void 0 : marker.remove();
+    onEnd();
+  };
+  const swallowClick = () => {
+    const swallow = (event) => {
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    win.addEventListener("click", swallow, true);
+    win.setTimeout(() => win.removeEventListener("click", swallow, true), 0);
+  };
+  const up = () => {
+    const to = target;
+    if (dragging)
+      swallowClick();
+    stop();
+    if (dragging && to !== null)
+      onDrop(to);
+  };
+  const key = (event) => {
+    if (event.key !== "Escape" || !dragging)
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    target = null;
+    marker == null ? void 0 : marker.hide();
+    doc.removeEventListener("mousemove", move);
+  };
+  doc.addEventListener("mousemove", move);
+  doc.addEventListener("mouseup", up);
+  doc.addEventListener("keydown", key, true);
+  win.addEventListener("blur", stop);
+  return stop;
+}
+
+// src/views/note-link-stack-plugin.ts
+var stackMark = import_view3.Decoration.mark({ class: "ffc-link-stack" });
+var gapMark = import_view3.Decoration.mark({ class: "ffc-link-stack-gap" });
+var itemMark = (stack, index, size, open, color) => import_view3.Decoration.mark({
+  class: ["ffc-link-stack-item", index === 0 && "is-first", index === size - 1 && "is-last", open && "is-open"].filter(Boolean).join(" "),
+  // The first link lies on top, each later one under it.
+  attributes: {
+    "data-ffc-stack": String(stack),
+    "data-ffc-index": String(index),
+    style: [`z-index: ${size - index}`, `--ffc-stack-rest: ${size - 1}`, ...noteLinkStyleParts(color)].join("; ")
+  }
+});
+var setOpenStack = import_state2.StateEffect.define();
+function buildNoteLinkStackPlugin(plugin) {
+  const sourcePathOf2 = (view) => {
+    var _a, _b, _c;
+    return (_c = (_b = (_a = view.state.field(import_obsidian31.editorInfoField, false)) == null ? void 0 : _a.file) == null ? void 0 : _b.path) != null ? _c : "";
+  };
+  const typedIn = (sourcePath) => (target) => {
+    const dest = plugin.app.metadataCache.getFirstLinkpathDest(target, sourcePath);
+    return !!dest && plugin.styledNotePaths.has(dest.path);
+  };
+  const moveLink = (view, stack, from, to) => {
+    if (stack > view.state.doc.length)
+      return;
+    const line = view.state.doc.lineAt(stack);
+    const run = findLinkRuns(line.text, typedIn(sourcePathOf2(view))).find((r) => line.from + r[0].from === stack);
+    if (!run || !run[from] || !run[to])
+      return;
+    view.dispatch({
+      changes: { from: stack, to: line.from + run[run.length - 1].to, insert: reorderRun(line.text, run, from, to) },
+      userEvent: "move.drop"
+    });
+  };
+  const build = (view, openAt) => {
+    const none = { stacks: import_view3.Decoration.none, items: import_view3.Decoration.none };
+    if (!plugin.settings.stackNoteLinks || !view.state.field(import_obsidian31.editorLivePreviewField, false))
+      return none;
+    if (plugin.styledNoteBasenames.size === 0)
+      return none;
+    const sourcePath = sourcePathOf2(view);
+    const isTyped = typedIn(sourcePath);
+    const inCode = (pos) => /code/i.test((0, import_language2.syntaxTree)(view.state).resolveInner(pos, 1).name);
+    const stacks = [];
+    const items = [];
+    let lastLine = 0;
+    for (const visible of view.visibleRanges) {
+      const last = view.state.doc.lineAt(visible.to).number;
+      for (let n = Math.max(lastLine + 1, view.state.doc.lineAt(visible.from).number); n <= last; n++) {
+        lastLine = n;
+        const line = view.state.doc.line(n);
+        for (const run of findLinkRuns(line.text, isTyped)) {
+          const from = line.from + run[0].from;
+          const to = line.from + run[run.length - 1].to;
+          if (view.state.selection.ranges.some((r) => r.from <= to && r.to >= from))
+            continue;
+          if (inCode(from))
+            continue;
+          stacks.push(stackMark.range(from, to));
+          run.forEach((link, i) => {
+            const mark = itemMark(from, i, run.length, from === openAt, plugin.noteLinkStyle(link.target, sourcePath).color);
+            items.push(mark.range(line.from + link.from, line.from + link.to));
+            const next = run[i + 1];
+            if (next && next.from > link.to)
+              items.push(gapMark.range(line.from + link.to, line.from + next.from));
+          });
+        }
+      }
+    }
+    return { stacks: import_view3.Decoration.set(stacks), items: import_view3.Decoration.set(items) };
+  };
+  const state = import_view3.ViewPlugin.fromClass(
+    class {
+      constructor(view) {
+        this.view = view;
+        this.openAt = null;
+        this.stopTracking = null;
+        this.stopDrag = null;
+        this.touch = null;
+        this.lastTouch = 0;
+        /**
+         * Obsidian's editor handler claims a press on a link, to drag the link
+         * itself, before any handler added here would run. Preventing the default
+         * this early stops that drag and keeps the cursor out of the stack.
+         */
+        this.mouseDown = (event) => {
+          var _a, _b;
+          const item = (_b = (_a = event.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, ".ffc-link-stack-item");
+          if (item && this.view.contentDOM.contains(item) && this.press(event, item))
+            event.preventDefault();
+        };
+        this.touchStart = (event) => {
+          this.lastTouch = Date.now();
+          const point = event.touches[0];
+          this.touch = point && event.touches.length === 1 ? { x: point.clientX, y: point.clientY } : null;
+        };
+        /** The first tap on a closed stack only opens it, so no link is opened from a sliver that is about to move. */
+        this.touchEnd = (event) => {
+          var _a, _b;
+          this.lastTouch = Date.now();
+          const start = this.touch;
+          const point = event.changedTouches[0];
+          this.touch = null;
+          if (!start || !point || Math.hypot(point.clientX - start.x, point.clientY - start.y) > 10)
+            return;
+          const item = (_b = (_a = event.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, ".ffc-link-stack-item");
+          if (!item || !this.view.dom.contains(item) || item.classList.contains("is-open"))
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          this.open(Number(item.dataset.ffcStack));
+        };
+        var _a;
+        this.value = build(view, null);
+        this.win = (_a = view.dom.ownerDocument.defaultView) != null ? _a : window;
+        this.win.addEventListener("mousedown", this.mouseDown, true);
+        this.win.addEventListener("touchstart", this.touchStart, { capture: true, passive: true });
+        this.win.addEventListener("touchend", this.touchEnd, { capture: true, passive: false });
+      }
+      /** A plain press on a card may become a drag; a click still reaches Obsidian and opens the link. */
+      press(event, item) {
+        var _a;
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return false;
+        if (Date.now() - this.lastTouch < 800 || this.view.state.readOnly)
+          return false;
+        const stack = Number(item.dataset.ffcStack);
+        const index = Number(item.dataset.ffcIndex);
+        (_a = this.stopDrag) == null ? void 0 : _a.call(this);
+        this.stopDrag = startStackDrag({
+          root: this.view.contentDOM,
+          stack,
+          index,
+          start: event,
+          onDrop: (to) => moveLink(this.view, stack, index, to),
+          onEnd: () => {
+            this.stopDrag = null;
+          }
+        });
+        return true;
+      }
+      update(update) {
+        let forced = false;
+        if (this.openAt !== null)
+          this.openAt = update.changes.mapPos(this.openAt);
+        for (const effect of update.transactions.flatMap((tr) => tr.effects)) {
+          if (effect.is(refreshNoteLinkStylesEffect))
+            forced = true;
+          if (effect.is(setOpenStack)) {
+            this.openAt = effect.value;
+            forced = true;
+          }
+        }
+        const modeChanged = update.startState.field(import_obsidian31.editorLivePreviewField, false) !== update.state.field(import_obsidian31.editorLivePreviewField, false);
+        if (forced || modeChanged || update.docChanged || update.viewportChanged || update.selectionSet) {
+          this.value = build(update.view, this.openAt);
+        }
+      }
+      /**
+       * Opening a stack near the end of a line can wrap it out from under the
+       * pointer, so `:hover` alone would open and close it forever. The stack
+       * stays open until the pointer leaves the area it covered before and
+       * after opening. This goes through a transaction because CodeMirror
+       * reverts classes set directly on its DOM.
+       */
+      open(stack) {
+        var _a;
+        const rects = () => Array.from(
+          this.view.contentDOM.querySelectorAll(`.ffc-link-stack-item[data-ffc-stack="${stack}"]`),
+          (el) => el.getBoundingClientRect()
+        );
+        const closed = rects();
+        const doc = this.view.dom.ownerDocument;
+        (_a = this.stopTracking) == null ? void 0 : _a.call(this);
+        const covers = (event) => {
+          const covered = [...closed, ...rects()];
+          return event.clientX >= Math.min(...covered.map((r) => r.left)) && event.clientX <= Math.max(...covered.map((r) => r.right)) && event.clientY >= Math.min(...covered.map((r) => r.top)) && event.clientY <= Math.max(...covered.map((r) => r.bottom));
+        };
+        const move = (event) => {
+          var _a2;
+          if (this.stopDrag || covers(event))
+            return;
+          (_a2 = this.stopTracking) == null ? void 0 : _a2.call(this);
+          this.view.dispatch({ effects: setOpenStack.of(null) });
+        };
+        this.stopTracking = () => {
+          doc.removeEventListener("mousemove", move);
+          doc.removeEventListener("pointerdown", move, true);
+          this.stopTracking = null;
+        };
+        doc.addEventListener("pointerdown", move, true);
+        doc.addEventListener("mousemove", move);
+        this.view.dispatch({ effects: setOpenStack.of(stack) });
+      }
+      destroy() {
+        var _a, _b;
+        (_a = this.stopDrag) == null ? void 0 : _a.call(this);
+        (_b = this.stopTracking) == null ? void 0 : _b.call(this);
+        this.win.removeEventListener("mousedown", this.mouseDown, true);
+        this.win.removeEventListener("touchstart", this.touchStart, true);
+        this.win.removeEventListener("touchend", this.touchEnd, true);
+      }
+    }
+  );
+  const hover = import_view3.EditorView.domEventHandlers({
+    mouseover: (event, view) => {
+      var _a, _b, _c;
+      if (event.buttons !== 0)
+        return false;
+      const item = (_b = (_a = event.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, ".ffc-link-stack-item");
+      if (item && !item.classList.contains("is-open"))
+        (_c = view.plugin(state)) == null ? void 0 : _c.open(Number(item.dataset.ffcStack));
+      return false;
+    }
+  });
+  return [
+    state,
+    hover,
+    import_state2.Prec.lowest(import_view3.EditorView.decorations.of((view) => {
+      var _a, _b;
+      return (_b = (_a = view.plugin(state)) == null ? void 0 : _a.value.items) != null ? _b : import_view3.Decoration.none;
+    })),
+    import_state2.Prec.lowest(import_view3.EditorView.decorations.of((view) => {
+      var _a, _b;
+      return (_b = (_a = view.plugin(state)) == null ? void 0 : _a.value.stacks) != null ? _b : import_view3.Decoration.none;
+    }))
+  ];
+}
+
+// src/views/inline-typed-note.ts
+var import_view4 = require("@codemirror/view");
+var import_state4 = require("@codemirror/state");
+var import_obsidian32 = require("obsidian");
+
 // src/views/inline-note-state.ts
-var import_state2 = require("@codemirror/state");
-var startInlineNote = import_state2.StateEffect.define();
-var pickInlineType = import_state2.StateEffect.define();
-var moveInlineIndex = import_state2.StateEffect.define();
-var cancelInlineNote = import_state2.StateEffect.define();
-var inlineNoteField = import_state2.StateField.define({
+var import_state3 = require("@codemirror/state");
+var startInlineNote = import_state3.StateEffect.define();
+var pickInlineType = import_state3.StateEffect.define();
+var moveInlineIndex = import_state3.StateEffect.define();
+var cancelInlineNote = import_state3.StateEffect.define();
+var inlineNoteField = import_state3.StateField.define({
   create: () => null,
   update(value, tr) {
     let next = value;
@@ -4063,7 +4425,7 @@ function iconOf(noteType) {
 function pillStyle(noteType) {
   return noteLinkStyleParts(noteType.linkColor, iconOf(noteType)).join("; ");
 }
-var TypePillWidget = class extends import_view3.WidgetType {
+var TypePillWidget = class extends import_view4.WidgetType {
   constructor(name, style) {
     super();
     this.name = name;
@@ -4087,11 +4449,11 @@ var TypePillWidget = class extends import_view3.WidgetType {
 function startInlineTypedNote(plugin, editor) {
   const view = editor.cm;
   if (!view) {
-    new import_obsidian31.Notice("Create typed note inline needs an editor to be open.");
+    new import_obsidian32.Notice("Create typed note inline needs an editor to be open.");
     return;
   }
   if (plugin.settings.noteTypes.length === 0) {
-    new import_obsidian31.Notice("Create a note type first.");
+    new import_obsidian32.Notice("Create a note type first.");
     return;
   }
   view.dispatch({ effects: startInlineNote.of(view.state.selection.main.head) });
@@ -4109,7 +4471,7 @@ function buildInlineTypedNote(plugin) {
   };
   const linkFor = (view, file) => {
     var _a, _b, _c;
-    return plugin.app.fileManager.generateMarkdownLink(file, (_c = (_b = (_a = view.state.field(import_obsidian31.editorInfoField, false)) == null ? void 0 : _a.file) == null ? void 0 : _b.path) != null ? _c : "");
+    return plugin.app.fileManager.generateMarkdownLink(file, (_c = (_b = (_a = view.state.field(import_obsidian32.editorInfoField, false)) == null ? void 0 : _a.file) == null ? void 0 : _b.path) != null ? _c : "");
   };
   const replaceIfUnchanged = (view, from, to, original, insert) => {
     const doc = view.state.doc;
@@ -4133,7 +4495,7 @@ function buildInlineTypedNote(plugin) {
     const original = view.state.doc.sliceString(s.anchor, s.end);
     const title = sanitizeNoteTitle(original);
     if (!title) {
-      new import_obsidian31.Notice("Please enter a title.");
+      new import_obsidian32.Notice("Please enter a title.");
       return;
     }
     if (hasFields(noteType)) {
@@ -4173,7 +4535,7 @@ function buildInlineTypedNote(plugin) {
     view.dispatch({ effects: moveInlineIndex.of(delta) });
     return true;
   };
-  const keys = import_state3.Prec.highest(import_view3.keymap.of([
+  const keys = import_state4.Prec.highest(import_view4.keymap.of([
     { key: "ArrowDown", run: move(1) },
     { key: "ArrowUp", run: move(-1) },
     {
@@ -4220,36 +4582,36 @@ function buildInlineTypedNote(plugin) {
       }
     }
   ]));
-  const blur = import_view3.EditorView.domEventHandlers({
+  const blur = import_view4.EditorView.domEventHandlers({
     blur: (_e, view) => {
       if (view.state.field(inlineNoteField, false))
         view.dispatch({ effects: cancelInlineNote.of(null) });
       return false;
     }
   });
-  const decorations = import_view3.EditorView.decorations.compute([inlineNoteField], (state) => {
+  const decorations = import_view4.EditorView.decorations.compute([inlineNoteField], (state) => {
     const s = state.field(inlineNoteField);
     if (!s)
-      return import_view3.Decoration.none;
+      return import_view4.Decoration.none;
     if (!s.typeId) {
       const head = state.selection.main.head;
-      return head > s.anchor ? import_view3.Decoration.set([import_view3.Decoration.mark({ class: "ffc-inline-query" }).range(s.anchor, head)]) : import_view3.Decoration.none;
+      return head > s.anchor ? import_view4.Decoration.set([import_view4.Decoration.mark({ class: "ffc-inline-query" }).range(s.anchor, head)]) : import_view4.Decoration.none;
     }
     const noteType = noteTypeFor(s.typeId);
     if (!noteType)
-      return import_view3.Decoration.none;
+      return import_view4.Decoration.none;
     const style = pillStyle(noteType);
     if (s.end === s.anchor) {
       const pill = new TypePillWidget(noteType.name, style);
-      return import_view3.Decoration.set([import_view3.Decoration.widget({ widget: pill, side: -1 }).range(s.anchor)]);
+      return import_view4.Decoration.set([import_view4.Decoration.widget({ widget: pill, side: -1 }).range(s.anchor)]);
     }
     const attributes = { "data-ffc-type-name": noteType.name };
     if (style)
       attributes.style = style;
-    const mark = import_view3.Decoration.mark({ class: "ffc-note-link ffc-inline-pill", attributes });
-    return import_view3.Decoration.set([mark.range(s.anchor, s.end)]);
+    const mark = import_view4.Decoration.mark({ class: "ffc-note-link ffc-inline-pill", attributes });
+    return import_view4.Decoration.set([mark.range(s.anchor, s.end)]);
   });
-  const popup = import_view3.ViewPlugin.fromClass(class {
+  const popup = import_view4.ViewPlugin.fromClass(class {
     constructor(view) {
       this.view = view;
       this.el = null;
@@ -4305,7 +4667,7 @@ function buildInlineTypedNote(plugin) {
         const row = list.createDiv({ cls: "suggestion-item ffc-inline-popup-item" });
         if (i === selected)
           row.addClass("is-selected");
-        const svg = iconOf(noteType) ? (0, import_obsidian31.getIcon)(iconOf(noteType)) : null;
+        const svg = iconOf(noteType) ? (0, import_obsidian32.getIcon)(iconOf(noteType)) : null;
         if (svg)
           row.createSpan({ cls: "ffc-inline-popup-icon" }).appendChild(svg);
         row.createSpan({ text: noteType.name });
@@ -4364,7 +4726,7 @@ function buildInlineTypedNote(plugin) {
 }
 
 // src/main.ts
-var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
+var FilteredFileCommandsPlugin = class extends import_obsidian33.Plugin {
   constructor() {
     super(...arguments);
     this.commandRefs = {};
@@ -4441,7 +4803,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
         else
           link.style.removeProperty("--ffc-note-link-color");
         if (icon) {
-          const svg = (0, import_obsidian32.getIcon)(icon);
+          const svg = (0, import_obsidian33.getIcon)(icon);
           if (svg)
             prependIconSpan(link, svg, "ffc-link-icon");
         }
@@ -4456,6 +4818,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
     this.registerEditorExtension(buildNoteLinkViewPlugin(this));
     this.registerEditorExtension(buildInlineTypedNote(this));
     this.registerEditorExtension(buildNoteTagViewPlugin(this));
+    this.registerEditorExtension(buildNoteLinkStackPlugin(this));
     this.registerEvent(
       this.app.metadataCache.on("resolved", () => {
         this.buildStyledNoteSet();
@@ -4481,7 +4844,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
               subItem.setTitle(noteType.name).onClick(() => {
                 const current = this.settings.noteTypes.find((o) => o.id === noteType.id);
                 if (!current) {
-                  new import_obsidian32.Notice("Note type not found. Try reloading.");
+                  new import_obsidian33.Notice("Note type not found. Try reloading.");
                   return;
                 }
                 const selIsUrl = isUrl(selection);
@@ -4507,7 +4870,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
     this.registerEvent(
       this.app.workspace.on("file-menu", (menu, file) => {
         var _a;
-        if (!(file instanceof import_obsidian32.TFile) || file.extension !== "md")
+        if (!(file instanceof import_obsidian33.TFile) || file.extension !== "md")
           return;
         if (!this.getNoteTypeForFile(file))
           return;
@@ -4596,12 +4959,12 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
       callback: () => {
         const current = this.settings.commands.find((c) => c.id === cmd.id);
         if (!current) {
-          new import_obsidian32.Notice("Note types: command not found. Try reloading.");
+          new import_obsidian33.Notice("Note types: command not found. Try reloading.");
           return;
         }
         const files = this.getFilteredFiles(current);
         if (files.length === 0) {
-          new import_obsidian32.Notice("Note types: no files match the current filters.");
+          new import_obsidian33.Notice("Note types: no files match the current filters.");
           return;
         }
         new FilteredFileModal(this.app, files).open();
@@ -4675,7 +5038,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
   pickRelationTarget(source, rt, candidates) {
     const files = candidates.filter((f) => f.path !== source.path);
     if (files.length === 0) {
-      new import_obsidian32.Notice("No notes available to relate to.");
+      new import_obsidian33.Notice("No notes available to relate to.");
       return;
     }
     const { forwardName } = resolvedRelation(rt);
@@ -4700,12 +5063,12 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
   async addRelation(source, target, rt) {
     const { forwardKey, reverseKey } = resolvedRelation(rt);
     if (!forwardKey) {
-      new import_obsidian32.Notice("This relation type has no frontmatter key set.");
+      new import_obsidian33.Notice("This relation type has no frontmatter key set.");
       return { forward: false, reverse: false };
     }
     const forward = await this.writeRelationLink(source, forwardKey, target);
     const reverse = await this.writeRelationLink(target, reverseKey, source);
-    new import_obsidian32.Notice(
+    new import_obsidian33.Notice(
       forward || reverse ? `Related: ${source.basename} \u2192 ${target.basename}` : "Already related."
     );
     return { forward, reverse };
@@ -4800,7 +5163,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
     await removeFrom(file, rel.ownKey, rel.targetFile, rel.linktext);
     if (rel.targetFile)
       await removeFrom(rel.targetFile, rel.otherKey, file, file.basename);
-    new import_obsidian32.Notice("Relation removed.");
+    new import_obsidian33.Notice("Relation removed.");
   }
   // ── Note type commands ────────────────────────────────────────────────────────
   registerNoteTypeCommand(noteType) {
@@ -4813,7 +5176,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
       callback: () => {
         const current = this.settings.noteTypes.find((o) => o.id === noteType.id);
         if (!current) {
-          new import_obsidian32.Notice("Note type not found. Try reloading.");
+          new import_obsidian33.Notice("Note type not found. Try reloading.");
           return;
         }
         new NewNoteModal(
@@ -4838,12 +5201,12 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
       callback: () => {
         const current = this.settings.noteTypes.find((o) => o.id === noteType.id);
         if (!current) {
-          new import_obsidian32.Notice("Note types: note type not found. Try reloading.");
+          new import_obsidian33.Notice("Note types: note type not found. Try reloading.");
           return;
         }
         const files = this.getNoteTypeFiles(current);
         if (files.length === 0) {
-          new import_obsidian32.Notice("Note types: no files match this note type.");
+          new import_obsidian33.Notice("Note types: no files match this note type.");
           return;
         }
         new FilteredFileModal(this.app, files, current.name).open();
@@ -4935,7 +5298,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
         description: values.description || void 0
       });
       created = noteType;
-      new import_obsidian32.Notice(`Created note type "${noteType.name}".`);
+      new import_obsidian33.Notice(`Created note type "${noteType.name}".`);
     });
     modal.onClosed = () => done == null ? void 0 : done(created);
     modal.open();
@@ -4993,16 +5356,16 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
     const saveFolder = this.resolveSaveFolder(noteType);
     const filePath = saveFolder ? `${saveFolder}/${title}.md` : `${title}.md`;
     if (this.app.vault.getAbstractFileByPath(filePath)) {
-      new import_obsidian32.Notice(`A file named "${title}" already exists at that location.`);
+      new import_obsidian33.Notice(`A file named "${title}" already exists at that location.`);
       return null;
     }
     let content = "";
     if (noteType.templatePath) {
       const tplFile = this.app.vault.getAbstractFileByPath(noteType.templatePath);
-      if (tplFile instanceof import_obsidian32.TFile) {
+      if (tplFile instanceof import_obsidian33.TFile) {
         content = await this.app.vault.read(tplFile);
       } else {
-        new import_obsidian32.Notice(`Template not found: ${noteType.templatePath}`);
+        new import_obsidian33.Notice(`Template not found: ${noteType.templatePath}`);
       }
     }
     const now = new Date();
@@ -5019,7 +5382,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
     }
     try {
       const newFile = await this.app.vault.create(filePath, content);
-      const notice = new import_obsidian32.Notice("", 6e3);
+      const notice = new import_obsidian33.Notice("", 6e3);
       const frag = notice.messageEl.createSpan();
       frag.appendText("Created: ");
       const link = frag.createEl("a", { text: title, href: "#", cls: "ffc-notice-link" });
@@ -5030,7 +5393,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian32.Plugin {
       });
       return newFile;
     } catch (err) {
-      new import_obsidian32.Notice(`Failed to create file: ${err.message}`);
+      new import_obsidian33.Notice(`Failed to create file: ${err.message}`);
       return null;
     }
   }

@@ -26,6 +26,9 @@ Run **Create typed note inline** from the slash menu (add it under *Settings →
 **Styled wikilinks**  
 Enable *Style note links* on a note type to apply a CSS class (`ffc-note-link`) to every `[[wikilink]]` pointing at a file of that type — in both the editor and reading view. The underline is dropped and a pill background is applied. Set an optional **Link color** to tint those links: the text takes the color and the pill background becomes a translucent wash of it. Leave the color unset to follow the theme's tag colors, or pair with a CSS snippet for finer control.
 
+**Stacked note links**  
+Turn on *Stack adjacent note links* to overlap styled links that sit next to each other on a line in Live Preview, separated only by spaces or a comma. The first link shows in full; hover the stack to fan it out, then click a link to open it or drag it to a new position. Put the cursor in a stack to edit it as text.
+
 **Hover preview card**  
 Enable *Preview fields* on a type and hovering a styled wikilink shows a popup card with those frontmatter values (and an optional image).
 
