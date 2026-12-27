@@ -2159,6 +2159,105 @@ var RelationTargetModal = class extends import_obsidian19.FuzzySuggestModal {
   }
 };
 
+// src/utils/frontmatter.ts
+function yamlValue(value) {
+  const unsafe = /^[[\]{}#&*!|>'"%@`,]|^[-?:](\s|$)|:(\s|$)|\s#|[\r\n\t]/.test(value);
+  return unsafe ? JSON.stringify(value) : value;
+}
+var flowValue = (value) => /[,[\]{}]/.test(value) ? JSON.stringify(value) : yamlValue(value);
+function splitFlow(body) {
+  const items = [];
+  let item = "";
+  let quote = "";
+  let depth = 0;
+  for (let i = 0; i < body.length; i++) {
+    const char = body.charAt(i);
+    if (quote) {
+      if (char === "\\" && quote === '"')
+        item += char + body.charAt(++i);
+      else {
+        item += char;
+        if (char === quote)
+          quote = "";
+      }
+      continue;
+    }
+    if ((char === '"' || char === "'") && /(^|[[{,])\s*$/.test(item))
+      quote = char;
+    if (char === "[" || char === "{")
+      depth++;
+    if (char === "]" || char === "}")
+      depth--;
+    if (char === "," && depth === 0) {
+      items.push(item);
+      item = "";
+    } else
+      item += char;
+  }
+  items.push(item);
+  return items.map((part) => part.trim()).filter(Boolean);
+}
+var unquote = (item) => item.replace(/^(["'])(.*)\1$/, "$2");
+function editProperty(content, key, render) {
+  var _a, _b, _c, _d;
+  const open = (_a = /^---\r?\n/.exec(content)) == null ? void 0 : _a[0];
+  const close = /\r?\n---[ \t]*(?=\r?\n|$)/g;
+  close.lastIndex = 3;
+  const end = open ? (_b = close.exec(content)) == null ? void 0 : _b.index : void 0;
+  if (open === void 0 || end === void 0) {
+    return editProperty(`---
+---
+
+${content}`, key, render);
+  }
+  const eol = open.endsWith("\r\n") ? "\r\n" : "\n";
+  const lines = end > open.length ? content.slice(open.length, end).split(/\r?\n/) : [];
+  const start = lines.findIndex((line) => line === `${key}:` || line.startsWith(`${key}: `) || line.startsWith(`${key}:	`));
+  if (start < 0) {
+    lines.unshift(...render("", [], false));
+  } else {
+    let next = start + 1;
+    while (next < lines.length && /^([ \t]+\S|-(\s|$))/.test((_c = lines[next]) != null ? _c : ""))
+      next++;
+    const rest = ((_d = lines[start]) != null ? _d : "").slice(key.length + 1).trim();
+    lines.splice(start, next - start, ...render(rest, lines.slice(start + 1, next), true));
+  }
+  const after = content.slice(end).replace(/^\r?\n/, "");
+  return `${open}${lines.join(eol)}${eol}${after}`;
+}
+function setText(content, key, value) {
+  return editProperty(content, key, () => [`${key}: ${yamlValue(value)}`]);
+}
+function setList(content, key, added) {
+  return editProperty(content, key, (rest, more, found) => {
+    const inline = rest.startsWith("[") && !/^\[\[[^\]]*\]\]$/.test(rest);
+    let existing;
+    if (inline) {
+      const text = [rest, ...more].join(" ");
+      existing = splitFlow(text.slice(1, text.lastIndexOf("]")));
+    } else if (rest && !rest.startsWith("#")) {
+      existing = [rest];
+    } else {
+      existing = more.flatMap((line) => {
+        var _a, _b, _c;
+        return (_c = (_b = (_a = /^[ \t]*-[ \t]+(.+)$/.exec(line)) == null ? void 0 : _a[1]) == null ? void 0 : _b.trim()) != null ? _c : [];
+      });
+    }
+    const seen = new Set(existing.map(unquote));
+    const fresh = [...new Set(added)].filter((item) => !seen.has(item));
+    if (inline || !found) {
+      return [`${key}: [${[...existing, ...fresh.map(flowValue)].join(", ")}]`];
+    }
+    return [`${key}:`, ...[...existing, ...fresh.map(yamlValue)].map((item) => `  - ${item}`)];
+  });
+}
+
+// src/utils/local-date.ts
+function localDate(date) {
+  const two = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
 // src/utils/fetch-title.ts
 var import_obsidian20 = require("obsidian");
 async function fetchPageTitle(url, timeoutMs = 8e3) {
@@ -5391,7 +5490,7 @@ var FilteredFileCommandsPlugin = class extends import_obsidian33.Plugin {
       }
     }
     const now = new Date();
-    content = content.replace(/\{\{title\}\}/gi, title).replace(/\{\{date\}\}/gi, now.toISOString().split("T")[0]).replace(/\{\{time\}\}/gi, now.toTimeString().split(" ")[0]);
+    content = content.replace(/\{\{title\}\}/gi, title).replace(/\{\{date\}\}/gi, localDate(now)).replace(/\{\{time\}\}/gi, now.toTimeString().split(" ")[0]);
     content = this.injectFieldsIntoContent(content, noteType, fieldValues);
     if (description.trim()) {
       content = this.appendDescriptionToContent(content, description.trim());
@@ -5433,9 +5532,9 @@ var FilteredFileCommandsPlugin = class extends import_obsidian33.Plugin {
         continue;
       if (field.type === "list") {
         const items = raw.split(",").map((s) => s.trim()).filter(Boolean);
-        content = this.upsertListInFrontmatter(content, field.key, items);
+        content = setList(content, field.key, items);
       } else {
-        content = this.upsertTextInFrontmatter(content, field.key, raw);
+        content = setText(content, field.key, raw);
       }
     }
     return content;
@@ -5453,62 +5552,6 @@ var FilteredFileCommandsPlugin = class extends import_obsidian33.Plugin {
     } else {
       return content.trim() ? content.trimEnd() + "\n\n" + description + "\n" : description + "\n";
     }
-  }
-  keyBlockRegex(esc) {
-    return new RegExp(`^${esc}:[^\\n]*((?:\\r?\\n  - [^\\r\\n]*)*)`, "m");
-  }
-  upsertListInFrontmatter(content, key, newItems) {
-    if (!newItems.length)
-      return content;
-    content = this.ensureFrontmatter(content);
-    const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const yamlItem = (i) => /^\[\[.*\]\]$/.test(i) ? `"${i}"` : i;
-    const inlineRe = new RegExp(`(^${esc}:\\s*\\[)([^\\]]*)(\\])`, "m");
-    if (inlineRe.test(content)) {
-      return content.replace(inlineRe, (_, open, body, close) => {
-        const existing = body.split(",").map((s) => s.trim()).filter(Boolean);
-        const merged = [.../* @__PURE__ */ new Set([...existing, ...newItems])];
-        return `${open}${merged.map(yamlItem).join(", ")}${close}`;
-      });
-    }
-    const blockRe = this.keyBlockRegex(esc);
-    const m = content.match(blockRe);
-    if (m) {
-      const blockPart = m[1];
-      let existing = [];
-      if (blockPart.trim()) {
-        existing = [...blockPart.matchAll(/- ([^\r\n]+)/g)].map((x) => x[1].trim());
-      } else {
-        const scalarVal = m[0].replace(new RegExp(`^${esc}:\\s*`), "").trim();
-        if (scalarVal)
-          existing = [scalarVal];
-      }
-      const merged = [.../* @__PURE__ */ new Set([...existing, ...newItems])];
-      const replacement = `${key}:
-` + merged.map((i) => `  - ${yamlItem(i)}`).join("\n");
-      return content.replace(blockRe, replacement);
-    }
-    return content.replace(/^(---\r?\n)/, `$1${key}: [${newItems.map(yamlItem).join(", ")}]
-`);
-  }
-  upsertTextInFrontmatter(content, key, value) {
-    content = this.ensureFrontmatter(content);
-    const esc = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const yamlValue = /^\[\[.*\]\]$/.test(value) ? `"${value}"` : value;
-    const blockRe = this.keyBlockRegex(esc);
-    if (blockRe.test(content)) {
-      return content.replace(blockRe, `${key}: ${yamlValue}`);
-    }
-    return content.replace(/^(---\r?\n)/, `$1${key}: ${yamlValue}
-`);
-  }
-  ensureFrontmatter(content) {
-    if (/^---\r?\n/.test(content))
-      return content;
-    return `---
----
-
-${content}`;
   }
   // ── Template helpers ──────────────────────────────────────────────────────────
   /**

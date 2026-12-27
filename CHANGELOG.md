@@ -5,6 +5,14 @@ All notable changes to this plugin are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Filling in creation fields no longer breaks a template's properties: unindented lists and
+  lists of links are kept, values such as `a: b` or `#x` are quoted, and body text is left alone.
+- `{{date}}` in a template is now your local date, not the UTC date.
+
 ## [1.19.1]
 
 ### Changed

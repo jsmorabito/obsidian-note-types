@@ -7,6 +7,8 @@ import {
 } from './relations.ts';
 import { RelationTargetModal } from './ui/relation-target-modal.ts';
 import { isUrl, nameToCommandSlug, uniqueCommandSlug, stringifyFrontmatterValue } from './utils/helpers.ts';
+import { setList, setText } from './utils/frontmatter.ts';
+import { localDate } from './utils/local-date.ts';
 import { fetchPageTitle } from './utils/fetch-title.ts';
 import { VALID_STATUSES, statusSvg } from './utils/status-svg.ts';
 import { prependIconSpan } from './utils/icon-mask.ts';
@@ -706,7 +708,7 @@ export class FilteredFileCommandsPlugin extends Plugin {
     const now = new Date();
     content = content
       .replace(/\{\{title\}\}/gi, title)
-      .replace(/\{\{date\}\}/gi, now.toISOString().split('T')[0])
+      .replace(/\{\{date\}\}/gi, localDate(now))
       .replace(/\{\{time\}\}/gi, now.toTimeString().split(' ')[0]);
 
     content = this.injectFieldsIntoContent(content, noteType, fieldValues);
@@ -748,9 +750,9 @@ export class FilteredFileCommandsPlugin extends Plugin {
       if (!raw) continue;
       if (field.type === 'list') {
         const items = raw.split(',').map((s) => s.trim()).filter(Boolean);
-        content = this.upsertListInFrontmatter(content, field.key, items);
+        content = setList(content, field.key, items);
       } else {
-        content = this.upsertTextInFrontmatter(content, field.key, raw);
+        content = setText(content, field.key, raw);
       }
     }
     return content;
@@ -769,60 +771,6 @@ export class FilteredFileCommandsPlugin extends Plugin {
     } else {
       return content.trim() ? content.trimEnd() + '\n\n' + description + '\n' : description + '\n';
     }
-  }
-
-  private keyBlockRegex(esc: string): RegExp {
-    return new RegExp(`^${esc}:[^\\n]*((?:\\r?\\n  - [^\\r\\n]*)*)`, 'm');
-  }
-
-  private upsertListInFrontmatter(content: string, key: string, newItems: string[]): string {
-    if (!newItems.length) return content;
-    content = this.ensureFrontmatter(content);
-    const esc      = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const yamlItem = (i: string): string => /^\[\[.*\]\]$/.test(i) ? `"${i}"` : i;
-
-    const inlineRe = new RegExp(`(^${esc}:\\s*\\[)([^\\]]*)(\\])`, 'm');
-    if (inlineRe.test(content)) {
-      return content.replace(inlineRe, (_, open, body, close) => {
-        const existing = (body as string).split(',').map((s: string) => s.trim()).filter(Boolean);
-        const merged   = [...new Set([...existing, ...newItems])];
-        return `${open}${merged.map(yamlItem).join(', ')}${close}`;
-      });
-    }
-
-    const blockRe = this.keyBlockRegex(esc);
-    const m       = content.match(blockRe);
-    if (m) {
-      const blockPart = m[1];
-      let existing: string[] = [];
-      if (blockPart.trim()) {
-        existing = [...blockPart.matchAll(/- ([^\r\n]+)/g)].map((x) => x[1].trim());
-      } else {
-        const scalarVal = m[0].replace(new RegExp(`^${esc}:\\s*`), '').trim();
-        if (scalarVal) existing = [scalarVal];
-      }
-      const merged      = [...new Set([...existing, ...newItems])];
-      const replacement = `${key}:\n` + merged.map((i) => `  - ${yamlItem(i)}`).join('\n');
-      return content.replace(blockRe, replacement);
-    }
-
-    return content.replace(/^(---\r?\n)/, `$1${key}: [${newItems.map(yamlItem).join(', ')}]\n`);
-  }
-
-  private upsertTextInFrontmatter(content: string, key: string, value: string): string {
-    content = this.ensureFrontmatter(content);
-    const esc       = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const yamlValue = /^\[\[.*\]\]$/.test(value) ? `"${value}"` : value;
-    const blockRe   = this.keyBlockRegex(esc);
-    if (blockRe.test(content)) {
-      return content.replace(blockRe, `${key}: ${yamlValue}`);
-    }
-    return content.replace(/^(---\r?\n)/, `$1${key}: ${yamlValue}\n`);
-  }
-
-  private ensureFrontmatter(content: string): string {
-    if (/^---\r?\n/.test(content)) return content;
-    return `---\n---\n\n${content}`;
   }
 
   // ── Template helpers ──────────────────────────────────────────────────────────
