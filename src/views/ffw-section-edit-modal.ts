@@ -38,7 +38,7 @@ export class FfwSectionEditModal extends Modal {
         .onChange((v) => { this.working.title = v; })
       );
 
-    contentEl.createEl('h3', { text: 'Filters' });
+    new Setting(contentEl).setName('Filters').setHeading();
     contentEl.createEl('p', { cls: 'setting-item-description', text: 'All filters must match. Add as many rows as you need.' });
 
     this.filtersContainer = contentEl.createDiv({ cls: 'ffw-filter-rows' });
@@ -54,7 +54,7 @@ export class FfwSectionEditModal extends Modal {
         });
     }
 
-    contentEl.createEl('h3', { text: 'Sort' });
+    new Setting(contentEl).setName('Sort').setHeading();
 
     new Setting(contentEl)
       .setName('Sort by')
@@ -103,7 +103,7 @@ export class FfwSectionEditModal extends Modal {
   private updateFrontmatterKeyVisibility(): void {
     if (!this.frontmatterKeyContainer) return;
     const show = this.working.sort.field === 'frontmatter-asc' || this.working.sort.field === 'frontmatter-desc';
-    this.frontmatterKeyContainer.style.display = show ? '' : 'none';
+    this.frontmatterKeyContainer.toggle(show);
   }
 
   private renderFilterRows(): void {

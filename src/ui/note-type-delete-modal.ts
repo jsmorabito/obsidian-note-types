@@ -15,18 +15,16 @@ export class NoteTypeDeleteModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.addClass('ffc-confirm-modal');
     const obj = this.plugin.settings.noteTypes[this.index];
 
-    contentEl.createEl('h2', { text: 'Delete note type?' });
+    this.setTitle('Delete note type?');
     contentEl.createEl('p', {
-      text: `Are you sure you want to delete "${obj?.name || 'this note type'}"? This will remove it from your settings. Existing files will not be affected.`,
-      cls: 'ffc-confirm-desc',
+      text: `Are you sure you want to delete "${obj?.name || 'this note type'}"? This will remove it from your settings. Existing files will not be affected.`
     });
 
-    const btnRow = contentEl.createDiv({ cls: 'ffc-confirm-buttons' });
+    const btnRow = contentEl.createDiv({ cls: 'modal-button-container' });
 
-    btnRow.createEl('button', { text: 'Cancel', cls: 'ffc-btn-cancel' }).onclick = () => {
+    btnRow.createEl('button', { text: 'Cancel', cls: 'mod-cancel' }).onclick = () => {
       this.close();
     };
 

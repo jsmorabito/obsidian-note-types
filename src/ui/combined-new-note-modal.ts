@@ -56,7 +56,7 @@ export class CombinedNewNoteModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.addClass('ffc-new-note-modal');
-    contentEl.createEl('h2', { text: 'New note' });
+    this.setTitle('New note');
 
     let descSettingEl: HTMLElement | null = null;
 

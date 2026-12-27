@@ -31,11 +31,10 @@ export class KeyLabelFieldModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass('ffc-item-modal');
 
     const entry = this.entry;
 
-    contentEl.createEl('h2', { text: this.heading, cls: 'ffc-modal-title' });
+    this.setTitle(this.heading);
 
     new Setting(contentEl)
       .setName('Display label')

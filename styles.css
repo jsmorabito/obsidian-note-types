@@ -4,129 +4,13 @@
    ═══════════════════════════════════════════════════════════════════════════ */
 
 
-/* ── Settings UI ─────────────────────────────────────────────────────────── */
-/* The settings tab itself is declarative (getSettingDefinitions); the rules
-   below style the modals and the note-type sub-page it opens. */
-
-.ffc-filters-section {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--background-modifier-border);
-}
-
-.ffc-filters-title {
-  font-weight: 600;
-  margin-bottom: 4px;
-  font-size: 0.85em;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.ffc-hint {
-  color: var(--text-muted);
-  font-style: italic;
-  font-size: 0.85em;
-  margin-bottom: 8px;
-}
-
-.ffc-filter-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  flex-wrap: wrap;
-}
-
-
-/* ── Inline filter inputs & selects ─────────────────────────────────────── */
-/* These live in compact row layouts where Setting.addText() doesn't fit,
-   so we style raw <input> / <select> elements using Obsidian's variables. */
-
-.ffc-input {
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  padding: 5px 8px;
-  color: var(--text-normal);
-  font-size: 0.9em;
-  outline: none;
-}
-
-.ffc-input:focus {
-  border-color: var(--interactive-accent);
-  box-shadow: 0 0 0 2px rgba(var(--interactive-accent-rgb), 0.2);
-}
-
-.ffc-input-key   { width: 140px; }
-.ffc-input-val   { width: 150px; }
-
-.ffc-select {
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  padding: 5px 6px;
-  color: var(--text-normal);
-  font-size: 0.9em;
-  cursor: pointer;
-}
-
-.ffc-btn-remove {
-  background: transparent;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 4px 8px;
-  font-size: 0.85em;
-  line-height: 1;
-  transition: color 0.1s, border-color 0.1s;
-}
-
-.ffc-btn-remove:hover {
-  color: var(--color-red);
-  border-color: var(--color-red);
-}
-
-
 /* ── Modals ─────────────────────────────────────────────────────────────── */
 
-.ffc-item-modal { padding: 4px 8px 16px; max-width: 640px; }
-.ffc-modal-title   { margin-bottom: 16px; }
-
-.ffc-confirm-modal { padding: 8px; }
-.ffc-confirm-desc  { color: var(--text-muted); margin: 12px 0 24px; line-height: 1.5; }
-
-.ffc-confirm-buttons {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-/* Secondary/cancel button — Obsidian has no built-in class for this, so
-   we replicate its interactive-normal pattern with Obsidian variables. */
-.ffc-btn-cancel {
-  background: var(--interactive-normal);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
-  color: var(--text-normal);
-  cursor: pointer;
-  padding: 6px 14px;
-  font-size: 0.9em;
-}
-
-.ffc-btn-cancel:hover { background: var(--interactive-hover); }
-
-.ffc-new-note-modal    { padding: 8px; }
-.ffc-new-note-modal h2 { margin-bottom: 16px; }
-
-/* Textarea — layout only; let Obsidian's own theme styles handle
-   background, border, color, and font so it matches text inputs exactly */
+/* Layout only: core styles the textarea itself. */
 .ffc-new-note-modal textarea {
   width: 100%;
-  min-height: 80px;
+  min-height: var(--size-4-20);
   resize: vertical;
-  box-sizing: border-box;
 }
 
 
@@ -146,7 +30,7 @@
   text-decoration-line: none !important;
   background: var(--tag-background);
   color: var(--tag-color) !important;
-  border-radius: var(--radius-s, 4px);
+  border-radius: var(--radius-s);
   padding: 1px 5px;
   border: var(--tag-border-width, 0px) solid var(--tag-border-color, transparent);
   font-size: var(--tag-size, inherit);
@@ -191,14 +75,14 @@
   position: fixed;
   z-index: var(--layer-popover, 9999);
   background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
+  border: var(--border-width) solid var(--background-modifier-border);
   border-radius: var(--radius-m);
   box-shadow: var(--shadow-m);
-  padding: 14px 16px 12px;
+  padding: 14px var(--size-4-4) var(--size-4-3);
   min-width: 220px;
   max-width: 360px;
   pointer-events: auto;
-  font-size: var(--font-ui-small, 13px);
+  font-size: var(--font-ui-small);
   line-height: 1.5;
 }
 
@@ -210,7 +94,7 @@
   object-fit: cover;
   border-radius: var(--radius-s) var(--radius-s) 0 0;
   /* Bleed to the edges of the popup's padding */
-  margin: -14px -16px 12px;
+  margin: -14px calc(-1 * var(--size-4-4)) var(--size-4-3);
   width: calc(100% + 32px);
 }
 
@@ -218,7 +102,7 @@
 
 .ffc-preview-title {
   display: block;
-  font-weight: 600;
+  font-weight: var(--font-semibold);
   font-size: 0.95em;
   color: var(--text-normal);
   line-height: 1.4;
@@ -227,7 +111,7 @@
 
 .ffc-preview-divider {
   border: none;
-  border-top: 1px solid var(--background-modifier-border);
+  border-top: var(--border-width) solid var(--background-modifier-border);
   margin: 0 0 10px;
 }
 
@@ -278,7 +162,7 @@
   text-decoration-line: none !important;
   background: var(--tag-background);
   color: var(--tag-color) !important;
-  border-radius: var(--radius-s, 4px);
+  border-radius: var(--radius-s);
   padding: 1px 5px;
   border: var(--tag-border-width, 0px) solid var(--tag-border-color, transparent);
   -webkit-box-decoration-break: clone;
@@ -311,8 +195,8 @@
    to render as one contiguous span) are unaffected. */
 .cm-editor .ffc-note-link {
   background: var(--tag-background);
-  padding: 1px 4px;
-  border-radius: var(--radius-s, 4px);
+  padding: 1px var(--size-4-1);
+  border-radius: var(--radius-s);
   /* Plain inline, not inline-flex — see the reading-mode rule above. */
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -432,7 +316,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--size-2-3);
 }
 
 .ffc-suggest-label {
@@ -494,8 +378,8 @@
 /* ── Empty state ───────────────────────────────────────────────────────────── */
 
 .ffw-empty-state {
-  border: 1px dashed var(--background-modifier-border);
-  border-radius: 8px;
+  border: var(--border-width) dashed var(--background-modifier-border);
+  border-radius: var(--radius-m);
   padding: 1rem;
   text-align: center;
   color: var(--text-muted);
@@ -514,8 +398,8 @@
 }
 
 .ffw-section {
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
   background: var(--background-primary);
   overflow: hidden;
   transition: box-shadow 80ms ease, transform 80ms ease;
@@ -563,7 +447,7 @@
 }
 
 .ffw-section-title {
-  font-weight: 600;
+  font-weight: var(--font-semibold);
   color: var(--text-normal);
   white-space: nowrap;
   overflow: hidden;
@@ -616,7 +500,7 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.25rem 0.5rem;
-  border-radius: 4px;
+  border-radius: var(--radius-s);
   cursor: pointer;
   color: var(--text-normal);
 }
@@ -685,8 +569,8 @@
   align-items: center;
   gap: 0.35rem;
   padding: 0.35rem;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 6px;
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
   background: var(--background-secondary);
   flex-wrap: wrap;
 }
@@ -703,8 +587,8 @@
   flex: 1 1 8rem;
   min-width: 6rem;
   padding: 0.2rem 0.4rem;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 4px;
+  border: var(--border-width) solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
   background: var(--background-primary);
   color: var(--text-normal);
   font-size: var(--font-ui-small);
@@ -793,7 +677,7 @@
 .ffc-icon-suggestion-item {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--size-4-2);
 }
 
 .ffc-icon-suggestion-icon {
@@ -968,7 +852,7 @@
   vertical-align: baseline;
   overflow: clip;
   max-width: min(30em, 100%);
-  border-radius: var(--radius-s, 4px);
+  border-radius: var(--radius-s);
   /* The card itself is the pill: its tint over an opaque base, so no rim of
      base colour shows around it and nothing underneath shows through. */
   --ffc-stack-tint: var(--tag-background);

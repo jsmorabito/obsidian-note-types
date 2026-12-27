@@ -21,11 +21,10 @@ export class NoteFieldModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass('ffc-item-modal');
 
     const field = this.field;
 
-    contentEl.createEl('h2', { text: 'Creation field', cls: 'ffc-modal-title' });
+    this.setTitle('Creation field');
 
     new Setting(contentEl)
       .setName('Label')

@@ -15,18 +15,16 @@ export class FilteredCommandDeleteModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.addClass('ffc-confirm-modal');
     const cmd = this.plugin.settings.commands[this.index];
 
-    contentEl.createEl('h2', { text: 'Delete command?' });
+    this.setTitle('Delete command?');
     contentEl.createEl('p', {
-      text: `Are you sure you want to delete "${cmd?.name || 'this command'}"? This will remove it from your settings.`,
-      cls: 'ffc-confirm-desc',
+      text: `Are you sure you want to delete "${cmd?.name || 'this command'}"? This will remove it from your settings.`
     });
 
-    const btnRow = contentEl.createDiv({ cls: 'ffc-confirm-buttons' });
+    const btnRow = contentEl.createDiv({ cls: 'modal-button-container' });
 
-    btnRow.createEl('button', { text: 'Cancel', cls: 'ffc-btn-cancel' }).onclick = () => {
+    btnRow.createEl('button', { text: 'Cancel', cls: 'mod-cancel' }).onclick = () => {
       this.close();
     };
 

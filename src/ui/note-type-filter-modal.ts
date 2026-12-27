@@ -23,12 +23,11 @@ export class NoteTypeFilterModal extends Modal {
   private _render(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass('ffc-item-modal');
 
     const filter   = this.filter;
     const isPathOp = filter.operator === 'in_folder' || filter.operator === 'not_in_folder';
 
-    contentEl.createEl('h2', { text: 'Detection filter', cls: 'ffc-modal-title' });
+    this.setTitle('Detection filter');
 
     if (!isPathOp) {
       new Setting(contentEl)

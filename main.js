@@ -379,10 +379,9 @@ var NoteTypeFilterModal = class extends import_obsidian5.Modal {
   _render() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("ffc-item-modal");
     const filter = this.filter;
     const isPathOp = filter.operator === "in_folder" || filter.operator === "not_in_folder";
-    contentEl.createEl("h2", { text: "Detection filter", cls: "ffc-modal-title" });
+    this.setTitle("Detection filter");
     if (!isPathOp) {
       new import_obsidian5.Setting(contentEl).setName("Property key").setDesc("Frontmatter property to test on each file.").addText((text) => {
         var _a;
@@ -427,9 +426,8 @@ var NoteFieldModal = class extends import_obsidian6.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("ffc-item-modal");
     const field = this.field;
-    contentEl.createEl("h2", { text: "Creation field", cls: "ffc-modal-title" });
+    this.setTitle("Creation field");
     new import_obsidian6.Setting(contentEl).setName("Label").setDesc("Shown next to the input in the creation dialog.").addText((text) => {
       var _a;
       return text.setPlaceholder("E.g. Status").setValue((_a = field.label) != null ? _a : "").onChange(async (value) => {
@@ -472,7 +470,7 @@ var NewTemplateModal = class extends import_obsidian7.Modal {
   }
   onOpen() {
     const { contentEl } = this;
-    contentEl.createEl("h2", { text: "New template" });
+    this.setTitle("New template");
     new import_obsidian7.Setting(contentEl).setName("Name").setDesc(`Created in ${this.plugin.getNewTemplateFolder() || "the vault root"}.`).addText((text) => {
       text.setPlaceholder("Meeting").onChange((v) => {
         this.name = v;
@@ -553,9 +551,8 @@ var KeyLabelFieldModal = class extends import_obsidian8.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("ffc-item-modal");
     const entry = this.entry;
-    contentEl.createEl("h2", { text: this.heading, cls: "ffc-modal-title" });
+    this.setTitle(this.heading);
     new import_obsidian8.Setting(contentEl).setName("Display label").setDesc("Leave blank to use the key name.").addText((text) => {
       var _a;
       return text.setPlaceholder("E.g. Status").setValue((_a = entry.label) != null ? _a : "").onChange(async (value) => {
@@ -1520,15 +1517,13 @@ var NoteTypeDeleteModal = class extends import_obsidian14.Modal {
   }
   onOpen() {
     const { contentEl } = this;
-    contentEl.addClass("ffc-confirm-modal");
     const obj = this.plugin.settings.noteTypes[this.index];
-    contentEl.createEl("h2", { text: "Delete note type?" });
+    this.setTitle("Delete note type?");
     contentEl.createEl("p", {
-      text: `Are you sure you want to delete "${(obj == null ? void 0 : obj.name) || "this note type"}"? This will remove it from your settings. Existing files will not be affected.`,
-      cls: "ffc-confirm-desc"
+      text: `Are you sure you want to delete "${(obj == null ? void 0 : obj.name) || "this note type"}"? This will remove it from your settings. Existing files will not be affected.`
     });
-    const btnRow = contentEl.createDiv({ cls: "ffc-confirm-buttons" });
-    btnRow.createEl("button", { text: "Cancel", cls: "ffc-btn-cancel" }).onclick = () => {
+    const btnRow = contentEl.createDiv({ cls: "modal-button-container" });
+    btnRow.createEl("button", { text: "Cancel", cls: "mod-cancel" }).onclick = () => {
       this.close();
     };
     const deleteBtn = btnRow.createEl("button", { text: "Delete", cls: "mod-warning" });
@@ -1560,13 +1555,12 @@ var FilteredCommandSettingsModal = class extends import_obsidian15.Modal {
   _render() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("ffc-item-modal");
     const cmd = this.plugin.settings.commands[this.index];
     if (!cmd) {
       contentEl.createEl("p", { text: "Command not found." });
       return;
     }
-    contentEl.createEl("h2", { text: cmd.name || "Command settings", cls: "ffc-modal-title" });
+    this.setTitle(cmd.name || "Command settings");
     new import_obsidian15.Setting(contentEl).setName("Command name").setDesc("Shown in the command palette and hotkey settings.").addText(
       (text) => text.setPlaceholder("E.g. Show active projects").setValue(cmd.name).onChange(async (value) => {
         cmd.name = value;
@@ -1574,9 +1568,7 @@ var FilteredCommandSettingsModal = class extends import_obsidian15.Modal {
         const ref = this.plugin.commandRefs[cmd.id];
         if (ref)
           ref.name = value;
-        const titleEl = contentEl.querySelector(".ffc-modal-title");
-        if (titleEl)
-          titleEl.textContent = value || "Command settings";
+        this.setTitle(value || "Command settings");
       })
     );
     new import_obsidian15.Setting(contentEl).setName("Filter match mode").setDesc("Should a file match all filters (and) or at least one filter (or)?").addDropdown(
@@ -1591,10 +1583,10 @@ var FilteredCommandSettingsModal = class extends import_obsidian15.Modal {
         await this.plugin.saveSettings();
       })
     );
-    const filtersSection = contentEl.createDiv({ cls: "ffc-filters-section" });
-    filtersSection.createEl("p", { text: "Frontmatter filters", cls: "ffc-filters-title" });
+    const filtersSection = contentEl.createDiv();
+    new import_obsidian15.Setting(filtersSection).setName("Frontmatter filters").setHeading();
     if (cmd.filters.length === 0) {
-      filtersSection.createEl("p", { text: "No filters \u2014 all files of the specified type(s) will be shown.", cls: "ffc-hint" });
+      filtersSection.createEl("p", { text: "No filters \u2014 all files of the specified type(s) will be shown.", cls: "setting-item-description" });
     }
     for (let fi = 0; fi < cmd.filters.length; fi++)
       this._renderFilter(filtersSection, fi);
@@ -1609,41 +1601,35 @@ var FilteredCommandSettingsModal = class extends import_obsidian15.Modal {
   _renderFilter(container, filterIndex) {
     const cmd = this.plugin.settings.commands[this.index];
     const filter = cmd.filters[filterIndex];
-    const row = container.createDiv({ cls: "ffc-filter-row" });
-    const keyInput = row.createEl("input", { cls: "ffc-input ffc-input-key" });
-    keyInput.type = "text";
-    keyInput.placeholder = "Property key";
-    keyInput.value = filter.key;
-    keyInput.addEventListener("change", () => {
-      filter.key = keyInput.value.trim();
-      void this.plugin.saveSettings();
-    });
-    const opSelect = row.createEl("select", { cls: "ffc-select" });
-    for (const op of [{ value: "equals", label: "=" }, { value: "not_equals", label: "\u2260" }, { value: "contains", label: "contains" }, { value: "exists", label: "exists" }]) {
-      const opt = opSelect.createEl("option", { text: op.label, value: op.value });
-      if (filter.operator === op.value)
-        opt.selected = true;
-    }
-    opSelect.addEventListener("change", () => {
-      filter.operator = opSelect.value;
-      void this.plugin.saveSettings();
-      this._render();
-    });
-    if (filter.operator !== "exists") {
-      const valInput = row.createEl("input", { cls: "ffc-input ffc-input-val" });
-      valInput.type = "text";
-      valInput.placeholder = "Value";
-      valInput.value = filter.value;
-      valInput.addEventListener("change", () => {
-        filter.value = valInput.value;
+    const row = new import_obsidian15.Setting(container);
+    row.addText((text) => {
+      text.setPlaceholder("Property key").setValue(filter.key);
+      text.inputEl.addEventListener("change", () => {
+        filter.key = text.getValue().trim();
         void this.plugin.saveSettings();
       });
+    });
+    row.addDropdown((dropdown) => {
+      dropdown.addOptions({ equals: "=", not_equals: "\u2260", contains: "contains", exists: "exists" }).setValue(filter.operator).onChange((value) => {
+        filter.operator = value;
+        void this.plugin.saveSettings();
+        this._render();
+      });
+    });
+    if (filter.operator !== "exists") {
+      row.addText((text) => {
+        text.setPlaceholder("Value").setValue(filter.value);
+        text.inputEl.addEventListener("change", () => {
+          filter.value = text.getValue();
+          void this.plugin.saveSettings();
+        });
+      });
     }
-    row.createEl("button", { text: "\u2715", cls: "ffc-btn-remove" }).onclick = async () => {
+    row.addExtraButton((button) => button.setIcon("x").setTooltip("Remove filter").onClick(async () => {
       cmd.filters.splice(filterIndex, 1);
       await this.plugin.saveSettings();
       this._render();
-    };
+    }));
   }
   onClose() {
     this.contentEl.empty();
@@ -1663,15 +1649,13 @@ var FilteredCommandDeleteModal = class extends import_obsidian16.Modal {
   }
   onOpen() {
     const { contentEl } = this;
-    contentEl.addClass("ffc-confirm-modal");
     const cmd = this.plugin.settings.commands[this.index];
-    contentEl.createEl("h2", { text: "Delete command?" });
+    this.setTitle("Delete command?");
     contentEl.createEl("p", {
-      text: `Are you sure you want to delete "${(cmd == null ? void 0 : cmd.name) || "this command"}"? This will remove it from your settings.`,
-      cls: "ffc-confirm-desc"
+      text: `Are you sure you want to delete "${(cmd == null ? void 0 : cmd.name) || "this command"}"? This will remove it from your settings.`
     });
-    const btnRow = contentEl.createDiv({ cls: "ffc-confirm-buttons" });
-    btnRow.createEl("button", { text: "Cancel", cls: "ffc-btn-cancel" }).onclick = () => {
+    const btnRow = contentEl.createDiv({ cls: "modal-button-container" });
+    btnRow.createEl("button", { text: "Cancel", cls: "mod-cancel" }).onclick = () => {
       this.close();
     };
     const deleteBtn = btnRow.createEl("button", { text: "Delete", cls: "mod-warning" });
@@ -1700,13 +1684,12 @@ var RelationTypeModal = class extends import_obsidian17.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("ffc-item-modal");
     const rt = this.rt;
-    contentEl.createEl("h2", { text: "Relation type", cls: "ffc-modal-title" });
+    this.setTitle("Relation type");
     if (rt.builtin) {
       contentEl.createEl("p", {
         text: "The built-in generic relation. Every note type can use it. You can change its labels and keys, but it can\u2019t be removed.",
-        cls: "ffc-hint"
+        cls: "setting-item-description"
       });
     }
     new import_obsidian17.Setting(contentEl).setName("Name").setDesc("The relation\u2019s name in menus, for example related to or blocks.").addText((text) => {
@@ -2650,7 +2633,7 @@ var NewNoteModal = class extends import_obsidian23.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.addClass("ffc-new-note-modal");
-    contentEl.createEl("h2", { text: `New ${this.noteType.name}` });
+    this.setTitle(`New ${this.noteType.name}`);
     new import_obsidian23.Setting(contentEl).setName("Title").addText((text) => {
       const basePlaceholder = `Enter ${this.noteType.name} title\u2026`;
       text.setPlaceholder(this.titlePromise ? "Fetching title\u2026" : basePlaceholder).setValue(this.titleValue).onChange((v) => {
@@ -2882,7 +2865,7 @@ var CombinedNewNoteModal = class extends import_obsidian25.Modal {
   onOpen() {
     const { contentEl } = this;
     contentEl.addClass("ffc-new-note-modal");
-    contentEl.createEl("h2", { text: "New note" });
+    this.setTitle("New note");
     let descSettingEl = null;
     const typeSetting = new import_obsidian25.Setting(contentEl).setName("Type");
     if (this.onAddType) {
@@ -3644,7 +3627,7 @@ var FfwSectionEditModal = class extends import_obsidian29.Modal {
         this.working.title = v;
       })
     );
-    contentEl.createEl("h3", { text: "Filters" });
+    new import_obsidian29.Setting(contentEl).setName("Filters").setHeading();
     contentEl.createEl("p", { cls: "setting-item-description", text: "All filters must match. Add as many rows as you need." });
     this.filtersContainer = contentEl.createDiv({ cls: "ffw-filter-rows" });
     this.renderFilterRows();
@@ -3655,7 +3638,7 @@ var FfwSectionEditModal = class extends import_obsidian29.Modal {
         this.renderFilterRows();
       });
     }
-    contentEl.createEl("h3", { text: "Sort" });
+    new import_obsidian29.Setting(contentEl).setName("Sort").setHeading();
     new import_obsidian29.Setting(contentEl).setName("Sort by").addDropdown((dd) => {
       for (const opt of FFW_SORT_OPTIONS)
         dd.addOption(opt.value, opt.label);
@@ -3691,7 +3674,7 @@ var FfwSectionEditModal = class extends import_obsidian29.Modal {
     if (!this.frontmatterKeyContainer)
       return;
     const show = this.working.sort.field === "frontmatter-asc" || this.working.sort.field === "frontmatter-desc";
-    this.frontmatterKeyContainer.style.display = show ? "" : "none";
+    this.frontmatterKeyContainer.toggle(show);
   }
   renderFilterRows() {
     if (!this.filtersContainer)

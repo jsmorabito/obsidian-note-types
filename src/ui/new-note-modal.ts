@@ -32,7 +32,7 @@ export class NewNoteModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.addClass('ffc-new-note-modal');
-    contentEl.createEl('h2', { text: `New ${this.noteType.name}` });
+    this.setTitle(`New ${this.noteType.name}`);
 
     new Setting(contentEl)
       .setName('Title')

@@ -18,12 +18,11 @@ export class FilteredCommandSettingsModal extends Modal {
   private _render(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass('ffc-item-modal');
 
     const cmd = this.plugin.settings.commands[this.index];
     if (!cmd) { contentEl.createEl('p', { text: 'Command not found.' }); return; }
 
-    contentEl.createEl('h2', { text: cmd.name || 'Command settings', cls: 'ffc-modal-title' });
+    this.setTitle(cmd.name || 'Command settings');
 
     new Setting(contentEl).setName('Command name').setDesc('Shown in the command palette and hotkey settings.')
       .addText((text) => text.setPlaceholder('E.g. Show active projects').setValue(cmd.name)
@@ -32,8 +31,7 @@ export class FilteredCommandSettingsModal extends Modal {
           await this.plugin.saveSettings();
           const ref = this.plugin.commandRefs[cmd.id];
           if (ref) ref.name = value;
-          const titleEl = contentEl.querySelector('.ffc-modal-title');
-          if (titleEl) titleEl.textContent = value || 'Command settings';
+          this.setTitle(value || 'Command settings');
         })
       );
 
@@ -48,10 +46,10 @@ export class FilteredCommandSettingsModal extends Modal {
         .onChange(async (value) => { cmd.fileTypes = value; await this.plugin.saveSettings(); })
       );
 
-    const filtersSection = contentEl.createDiv({ cls: 'ffc-filters-section' });
-    filtersSection.createEl('p', { text: 'Frontmatter filters', cls: 'ffc-filters-title' });
+    const filtersSection = contentEl.createDiv();
+    new Setting(filtersSection).setName('Frontmatter filters').setHeading();
     if (cmd.filters.length === 0) {
-      filtersSection.createEl('p', { text: 'No filters — all files of the specified type(s) will be shown.', cls: 'ffc-hint' });
+      filtersSection.createEl('p', { text: 'No filters — all files of the specified type(s) will be shown.', cls: 'setting-item-description' });
     }
     for (let fi = 0; fi < cmd.filters.length; fi++) this._renderFilter(filtersSection, fi);
     new Setting(filtersSection).addButton((btn) =>
@@ -66,34 +64,35 @@ export class FilteredCommandSettingsModal extends Modal {
   private _renderFilter(container: HTMLElement, filterIndex: number): void {
     const cmd    = this.plugin.settings.commands[this.index];
     const filter = cmd.filters[filterIndex];
-    const row    = container.createDiv({ cls: 'ffc-filter-row' });
+    const row    = new Setting(container);
 
-    const keyInput = row.createEl('input', { cls: 'ffc-input ffc-input-key' });
-    keyInput.type = 'text'; keyInput.placeholder = 'Property key'; keyInput.value = filter.key;
-    keyInput.addEventListener('change', () => { filter.key = keyInput.value.trim(); void this.plugin.saveSettings(); });
+    row.addText((text) => {
+      text.setPlaceholder('Property key').setValue(filter.key);
+      text.inputEl.addEventListener('change', () => { filter.key = text.getValue().trim(); void this.plugin.saveSettings(); });
+    });
 
-    const opSelect = row.createEl('select', { cls: 'ffc-select' });
-    for (const op of [{ value: 'equals', label: '=' }, { value: 'not_equals', label: '≠' }, { value: 'contains', label: 'contains' }, { value: 'exists', label: 'exists' }]) {
-      const opt = opSelect.createEl('option', { text: op.label, value: op.value });
-      if (filter.operator === op.value) opt.selected = true;
-    }
-    opSelect.addEventListener('change', () => {
-      filter.operator = opSelect.value as typeof filter.operator;
-      void this.plugin.saveSettings();
-      this._render();
+    row.addDropdown((dropdown) => {
+      dropdown.addOptions({ equals: '=', not_equals: '≠', contains: 'contains', exists: 'exists' })
+        .setValue(filter.operator)
+        .onChange((value) => {
+          filter.operator = value as typeof filter.operator;
+          void this.plugin.saveSettings();
+          this._render();
+        });
     });
 
     if (filter.operator !== 'exists') {
-      const valInput = row.createEl('input', { cls: 'ffc-input ffc-input-val' });
-      valInput.type = 'text'; valInput.placeholder = 'Value'; valInput.value = filter.value;
-      valInput.addEventListener('change', () => { filter.value = valInput.value; void this.plugin.saveSettings(); });
+      row.addText((text) => {
+        text.setPlaceholder('Value').setValue(filter.value);
+        text.inputEl.addEventListener('change', () => { filter.value = text.getValue(); void this.plugin.saveSettings(); });
+      });
     }
 
-    row.createEl('button', { text: '✕', cls: 'ffc-btn-remove' }).onclick = async () => {
+    row.addExtraButton((button) => button.setIcon('x').setTooltip('Remove filter').onClick(async () => {
       cmd.filters.splice(filterIndex, 1);
       await this.plugin.saveSettings();
       this._render();
-    };
+    }));
   }
 
   onClose(): void {

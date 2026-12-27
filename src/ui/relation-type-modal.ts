@@ -22,16 +22,15 @@ export class RelationTypeModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass('ffc-item-modal');
 
     const rt = this.rt;
 
-    contentEl.createEl('h2', { text: 'Relation type', cls: 'ffc-modal-title' });
+    this.setTitle('Relation type');
 
     if (rt.builtin) {
       contentEl.createEl('p', {
         text: 'The built-in generic relation. Every note type can use it. You can change its labels and keys, but it can’t be removed.',
-        cls: 'ffc-hint',
+        cls: 'setting-item-description',
       });
     }
 

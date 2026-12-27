@@ -17,7 +17,7 @@ export class NewTemplateModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    contentEl.createEl('h2', { text: 'New template' });
+    this.setTitle('New template');
 
     new Setting(contentEl)
       .setName('Name')
